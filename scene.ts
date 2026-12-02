@@ -20,7 +20,15 @@ const makerButton = findElement("maker");
 const turnButton = findElement("turn-view");
 const world = createWorld(scene, host, maker, hostButton, makerButton);
 turnButton.hidden = !world;
-turnButton.addEventListener("click", () => world?.turn());
+let firstPerson = false;
+turnButton.addEventListener("click", () => {
+  firstPerson = !firstPerson;
+  world?.setFirstPerson(firstPerson);
+  turnButton.textContent = firstPerson ? "俯瞰に切り替え" : "一人称に切り替え";
+  findElement("controls").textContent = firstPerson
+    ? "ドラッグで見回す・地面をタップ・WASD／方向キーで移動"
+    : "地面をタップ・クリック、または方向キーで移動";
+});
 const buildNotes = findElement("build-notes");
 if (!(buildNotes instanceof HTMLDialogElement)) {
   throw new Error("制作メモを表示するダイアログが見つかりません。");
@@ -28,6 +36,7 @@ if (!(buildNotes instanceof HTMLDialogElement)) {
 const announcement = findElement("announcement");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const directions = new Map<string, [number, number]>([
+  ["w", [0, -1]], ["a", [-1, 0]], ["s", [0, 1]], ["d", [1, 0]],
   ["ArrowUp", [0, -1]],
   ["ArrowDown", [0, 1]],
   ["ArrowLeft", [-1, 0]],
@@ -95,7 +104,33 @@ function moveTo(x: number, y: number) {
   if (!frame) frame = requestAnimationFrame(walk);
 }
 
+let drag: { id: number; x: number; y: number } | undefined;
+let dragged = false;
+
+scene.addEventListener("pointerdown", (event) => {
+  dragged = false;
+  if (!firstPerson || event.button !== 0 || !event.isPrimary
+    || (event.target instanceof Element && event.target.closest("button"))) return;
+  scene.focus({ preventScroll: true });
+  scene.setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+});
+
+scene.addEventListener("pointermove", (event) => {
+  if (!drag || drag.id !== event.pointerId) return;
+  const dx = event.clientX - drag.x;
+  const dy = event.clientY - drag.y;
+  if (!dragged && Math.hypot(dx, dy) < 5) return;
+  dragged = true;
+  world?.look(dx, dy);
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+});
+
+scene.addEventListener("lostpointercapture", () => { drag = undefined; });
+
 scene.addEventListener("click", (event) => {
+  if (dragged) return;
   if (event.target instanceof Element && event.target.closest("button")) return;
 
   const bounds = scene.getBoundingClientRect();
@@ -105,22 +140,28 @@ scene.addEventListener("click", (event) => {
   if (point) moveTo(point.x, point.y);
 });
 
-hostButton.addEventListener("click", () => moveTo(host.x - 5, host.y + 6));
+hostButton.addEventListener("click", () => {
+  if (firstPerson) world?.lookAt(host.x, host.y);
+  moveTo(host.x - 5, host.y + 6);
+});
 
 makerButton.addEventListener("click", () => {
   if (atWorkbench) {
     buildNotes.showModal();
   } else {
+    if (firstPerson) world?.lookAt(maker.x, maker.y);
     moveTo(maker.x + 7, maker.y + 6);
   }
 });
 
 scene.addEventListener("keydown", (event) => {
-  const direction = directions.get(event.key);
+  const direction = directions.get(event.key.toLowerCase()) ?? directions.get(event.key);
   if (!direction || event.altKey || event.ctrlKey || event.metaKey) return;
 
   event.preventDefault();
-  moveTo(destination.x + direction[0] * 5, destination.y + direction[1] * 5);
+  const [x, y] = direction;
+  const movement = firstPerson ? world?.movement(x, y) : undefined;
+  moveTo(destination.x + (movement?.x ?? x) * 5, destination.y + (movement?.y ?? y) * 5);
 });
 
 render();

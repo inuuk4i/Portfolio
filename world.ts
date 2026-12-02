@@ -72,13 +72,24 @@ export function createWorld(container: HTMLElement, host: Point, maker: Point,
   }
 
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera();
+  const overview = new THREE.OrthographicCamera();
+  const eye = new THREE.PerspectiveCamera(58, 1, 0.08, 75);
+  let camera: typeof overview | typeof eye = overview;
   const ray = new THREE.Raycaster();
   const projected = new THREE.Vector3();
-  let angle = 0;
+  let yaw = 0.38;
+  let pitch = -0.11;
+  const eyeDirection = new THREE.Vector3();
+  const eyeTarget = new THREE.Vector3();
   let waveStart = -Infinity;
   let waving = false;
-  let waveFrame = 0;
+  let poseFrame = 0;
+  let previousPoseTime = 0;
+  let reducedMotion = false;
+  let greeterFacing = 0;
+  let builderFacing = 0.4;
+
+  scene.fog = new THREE.FogExp2(0x827681, 0.029);
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.shadowMap.enabled = true;
@@ -138,6 +149,14 @@ export function createWorld(container: HTMLElement, host: Point, maker: Point,
   box(desk, 0x8ccab1, [0.64, 0.37, 0.025], 0, 1.46, 0.057);
   box(desk, 0xd9c6ab, [0.55, 0.045, 0.29], 0.45, 1.04, 0.34);
 
+  for (let index = 0; index < 3; index++) {
+    box(desk, [0xe9c987, 0xb79edb, 0x8ccab1][index],
+      [0.34, 0.055, 0.24], -0.68, 1.05 + index * 0.055, 0.23);
+  }
+  box(desk, 0xf2e1b8, [0.25, 0.03, 0.29], 0.74, 1.03, -0.33);
+  mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.18, 10),
+    0xca7961, desk, 0.74, 1.13, -0.33);
+
   const welcomeTile = mesh(new THREE.RingGeometry(0.85, 0.94, 32),
     0xffc488, scene, greeter.model.position.x, 0.028, greeter.model.position.z);
   welcomeTile.rotation.x = -Math.PI / 2;
@@ -146,12 +165,27 @@ export function createWorld(container: HTMLElement, host: Point, maker: Point,
   marker.rotation.x = -Math.PI / 2;
 
   function placeButton(button: HTMLElement, model: THREE.Group) {
-    projected.copy(model.position).project(camera);
+    projected.copy(model.position).y += camera === eye ? 0.83 : 0;
+    projected.project(camera);
+    const visible = projected.z >= -1 && projected.z <= 1
+      && Math.abs(projected.x) < 0.98 && Math.abs(projected.y) < 0.98;
+    button.style.visibility = visible ? "" : "hidden";
     button.style.left = (projected.x + 1) * 50 + "%";
     button.style.top = (1 - projected.y) * 50 + "%";
   }
 
+  function viewDirection() {
+    return eyeDirection.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch),
+      -Math.cos(yaw) * Math.cos(pitch));
+  }
+
   function draw() {
+    if (camera === eye) {
+      eye.position.copy(player.model.position);
+      eye.position.y = 1.53;
+      eye.lookAt(eyeTarget.copy(eye.position).add(viewDirection()));
+      eye.updateMatrixWorld();
+    }
     placeButton(hostButton, greeter.model);
     placeButton(makerButton, builder.model);
     renderer.render(scene, camera);
@@ -164,22 +198,46 @@ export function createWorld(container: HTMLElement, host: Point, maker: Point,
     renderer.setSize(width, height, false);
     const aspect = width / height;
     const halfHeight = Math.max(9.4, 11.8 / aspect);
-    Object.assign(camera, { left: -halfHeight * aspect, right: halfHeight * aspect,
+    Object.assign(overview, { left: -halfHeight * aspect, right: halfHeight * aspect,
       top: halfHeight, bottom: -halfHeight, near: 0.1, far: 100 });
-    camera.position.set(Math.sin(angle) * 17, 16, Math.cos(angle) * 17);
-    camera.lookAt(0, 0, 0);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
+    overview.position.set(0, 16, 17);
+    overview.lookAt(0, 0, 0);
+    overview.updateProjectionMatrix();
+    overview.updateMatrixWorld();
+    eye.aspect = aspect;
+    eye.updateProjectionMatrix();
     draw();
   }
 
-  function animateWave(time: number) {
-    waveFrame = 0;
-    const elapsed = time - waveStart;
-    greeter.arm.rotation.z = 2.5 + Math.sin(elapsed / 84) * 0.24;
-    if (elapsed < 850) waveFrame = requestAnimationFrame(animateWave);
-    else greeter.arm.rotation.z = 2.5;
+  function facing(from: THREE.Vector3, to: THREE.Vector3) {
+    return Math.atan2(to.x - from.x, to.z - from.z);
+  }
+
+  function easeFacing(current: number, target: number, seconds: number) {
+    const difference = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+    return Math.abs(difference) < 0.008
+      ? target : current + difference * (1 - Math.exp(-12 * seconds));
+  }
+
+  function pose(time: number) {
+    poseFrame = 0;
+    const seconds = Math.min(0.05, (time - previousPoseTime) / 1000);
+    previousPoseTime = time;
+    const elapsed = Math.max(0, time - waveStart);
+    const wave = waving && elapsed < 860;
+    const armTarget = waving ? 2.38 + (wave ? Math.sin(elapsed / 90) * 0.26 : 0) : 0;
+    const turnHost = greeter.model.rotation.y;
+    const turnMaker = builder.model.rotation.y;
+    const arm = greeter.arm.rotation.z;
+    greeter.model.rotation.y = reducedMotion ? greeterFacing : easeFacing(turnHost, greeterFacing, seconds);
+    builder.model.rotation.y = reducedMotion ? builderFacing : easeFacing(turnMaker, builderFacing, seconds);
+    greeter.arm.rotation.z = reducedMotion || Math.abs(arm - armTarget) < 0.008
+      ? armTarget : THREE.MathUtils.damp(arm, armTarget, 14, seconds);
     draw();
+    if (!reducedMotion && (wave || greeter.model.rotation.y !== greeterFacing
+      || builder.model.rotation.y !== builderFacing || greeter.arm.rotation.z !== armTarget)) {
+      poseFrame = requestAnimationFrame(pose);
+    }
   }
 
   container.classList.add("has-3d");
@@ -187,9 +245,27 @@ export function createWorld(container: HTMLElement, host: Point, maker: Point,
   resize();
 
   return {
-    turn() {
-      angle = angle === 0 ? -0.48 : 0;
-      resize();
+    setFirstPerson(firstPerson: boolean) {
+      camera = firstPerson ? eye : overview;
+      player.model.visible = !firstPerson;
+      marker.visible = !firstPerson;
+      container.classList.toggle("first-person", firstPerson);
+      if (firstPerson) this.lookAt(greeter.model.position.x / scale + 50, greeter.model.position.z / scale + 61);
+      else draw();
+    },
+    look(dx: number, dy: number) {
+      yaw -= dx * 0.005;
+      pitch = THREE.MathUtils.clamp(pitch + dy * 0.005, -1.18, 0.65);
+      draw();
+    },
+    lookAt(x: number, y: number) {
+      yaw = Math.atan2((x - 50) * scale - player.model.position.x,
+        player.model.position.z - (y - 61) * scale);
+      pitch = -0.11;
+      draw();
+    },
+    movement(x: number, y: number) {
+      return { x: x * Math.cos(yaw) - y * Math.sin(yaw), y: x * Math.sin(yaw) + y * Math.cos(yaw) };
     },
     pointAt(x: number, y: number): Point | undefined {
       ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), camera);
@@ -204,21 +280,16 @@ export function createWorld(container: HTMLElement, host: Point, maker: Point,
       if (Math.abs(dx) + Math.abs(dz) > 0.0001) player.model.rotation.y = Math.atan2(dx, dz);
       player.model.position.copy(next);
       marker.position.set(next.x, 0.035, next.z);
-      if (greeting) greeter.model.lookAt(next.x, 0, next.z);
-      else greeter.model.rotation.y = 0;
-      if (atWorkbench) builder.model.lookAt(next.x, 0, next.z);
-      else builder.model.rotation.y = 0.4;
-
+      greeterFacing = greeting ? facing(greeter.model.position, next) : 0;
+      builderFacing = atWorkbench ? facing(builder.model.position, next) : 0.4;
+      reducedMotion = reduced;
       if (greeting !== waving) {
         waving = greeting;
-        cancelAnimationFrame(waveFrame);
-        greeter.arm.rotation.z = greeting ? 2.5 : 0;
-        if (greeting && !reduced) {
-          waveStart = performance.now();
-          waveFrame = requestAnimationFrame(animateWave);
-        }
+        waveStart = performance.now();
       }
-      draw();
+      if (!poseFrame) previousPoseTime = performance.now() - 16;
+      else cancelAnimationFrame(poseFrame);
+      pose(performance.now());
     },
   };
 }

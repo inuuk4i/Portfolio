@@ -170,3 +170,7 @@ a { color: #ffd091; }
 #scene.has-3d {
   background: radial-gradient(ellipse at 48% 34%, #816771, #354b5f 60%, #223643);
 }
+
+.first-person { touch-action: none; cursor: grab; }
+.first-person:active { cursor: grabbing; }
+.first-person .actor { transform: translate(-50%, -50%); height: 5.5rem; width: 4rem; }
