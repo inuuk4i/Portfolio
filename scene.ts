@@ -1,3 +1,5 @@
+import { createWorld } from "./world";
+
 // この値を変えると、どのくらい近づいたときに手を振るかが変わる。
 const GREETING_DISTANCE = 16;
 const MOVE_SPEED = 42;
@@ -15,6 +17,10 @@ const scene = findElement("scene");
 const hostButton = findElement("host");
 const visitorElement = findElement("visitor");
 const makerButton = findElement("maker");
+const turnButton = findElement("turn-view");
+const world = createWorld(scene, host, maker, hostButton, makerButton);
+turnButton.hidden = !world;
+turnButton.addEventListener("click", () => world?.turn());
 const buildNotes = findElement("build-notes");
 if (!(buildNotes instanceof HTMLDialogElement)) {
   throw new Error("制作メモを表示するダイアログが見つかりません。");
@@ -40,6 +46,7 @@ function render() {
 
   const nearHost = Math.hypot(visitor.x - host.x, visitor.y - host.y) <= GREETING_DISTANCE;
   const nearMaker = Math.hypot(visitor.x - maker.x, visitor.y - maker.y) <= WORKBENCH_DISTANCE;
+  world?.update(visitor, nearHost, nearMaker, reducedMotion.matches);
   if (nearHost === greeting && nearMaker === atWorkbench) return;
 
   greeting = nearHost;
@@ -89,11 +96,13 @@ function moveTo(x: number, y: number) {
 }
 
 scene.addEventListener("click", (event) => {
-  if (event.target instanceof Node && (hostButton.contains(event.target) || makerButton.contains(event.target))) return;
+  if (event.target instanceof Element && event.target.closest("button")) return;
 
   const bounds = scene.getBoundingClientRect();
-  moveTo((event.clientX - bounds.left) / bounds.width * 100,
-    (event.clientY - bounds.top) / bounds.height * 100);
+  const x = (event.clientX - bounds.left) / bounds.width;
+  const y = (event.clientY - bounds.top) / bounds.height;
+  const point = world ? world.pointAt(x, y) : { x: x * 100, y: y * 100 };
+  if (point) moveTo(point.x, point.y);
 });
 
 hostButton.addEventListener("click", () => moveTo(host.x - 5, host.y + 6));

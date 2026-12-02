@@ -21,3 +21,10 @@
 - [GitHub Octoverse 2026](https://github.blog/news-insights/octoverse/octoverse-commits-pushes-reach-new-highs-in-2026-as-developers-build-with-agents/)
 - [Node.js の概要](https://nodejs.org/en/about)
 - [Next.js の概要](https://nextjs.org/docs)
+
+## 3Dの試作
+
+俯瞰と斜めの視点を切り替え、モデル間の距離を感じながら歩けるように Three.js を採用した。視点、照明、立体モデルを `world.ts` に置き、移動と会話の判定は `scene.ts` で続けて調整する。WebGL が使えない環境には既存の2D表示を使う。
+
+- [Three.js 公式ガイド](https://threejs.org/manual/pages/installation.html)
+- [3D広場の参考](3d-references.md)
