@@ -1,14 +1,11 @@
 # Portfolio
-僕という人間がすべて詰まったポートフォリオ
 
-## 試作を触る
+僕という人間がすべて詰まったポートフォリオ。
 
-Node.js 24 と pnpm 11 を用意し、リポジトリのフォルダーで `pnpm install`、`pnpm dev` の順に実行する。表示されたローカル URL をブラウザで開く。右上のボタンで3D広場の視点を切り替えられる。タップ・クリック・方向キーで広場を移動できる。作業台の「僕」に近づき、もう一度選ぶと制作メモが開く。
+最初に、目線の高さで「僕」に出会い、短いやりとりから作品を一つ試せる体験を設計する。今回の作業順は、要件、参考と品質基準、絵コンテ、制作。
 
-最初に自分で触る場所は `scene.ts` 冒頭の `GREETING_DISTANCE`。たとえば `16` を `22` に変え、保存する。相手がどこで手を振り始めるかを見比べる。
-
-`pnpm build` で型を確認し、配信用ファイルを `dist/` に生成する。
-
-- [ポートフォリオ企画メモ](docs/concept.md)
-- [技術選定](docs/technology.md)
-- [3D広場の参考](docs/3d-references.md)
+- [ロードマップ](https://github.com/inuuk4i/Portfolio/issues/5)
+- [最初に詰める要件](https://github.com/inuuk4i/Portfolio/issues/6)
+- [Xの参考事例とプロンプト](docs/3d-references.md)
+- [コンセプトの経緯](docs/concept.md)
+- [前の試作と一人称の差分](https://github.com/inuuk4i/Portfolio/pull/4)
